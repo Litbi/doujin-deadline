@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>入稿〆切管理</title>
+<style>
+:root{
+  --blue:#1d4ed8;--blue2:#2563eb;--pale:#eff6ff;--pale2:#dbeafe;
+  --navy:#1e3a8a;--text:#1e293b;--muted:#64748b;--red:#dc2626;
+  --redbg:#fee2e2;--border:#bfdbfe;--white:#fff;
+}
+*{box-sizing:border-box}
+body{margin:0;padding:20px 14px 40px;background:#f3f7fc;color:var(--text);
+ font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+main{max-width:760px;margin:0 auto}
+header{background:linear-gradient(135deg,#1d4ed8,#2563eb);color:white;padding:22px 20px;border-radius:18px;margin-bottom:18px;box-shadow:0 5px 18px #1d4ed826}
+header h1{font-size:23px;margin:0 0 7px}header p{margin:0;color:#dbeafe;font-size:14px}
+.form-card,.deadline-card{background:white;border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:15px;box-shadow:0 2px 9px #1d4ed80b}
+.form-card h2{font-size:18px;color:var(--navy);margin:0 0 14px}
+label{display:block;font-size:14px;font-weight:650;color:var(--navy);margin:12px 0 6px}
+input,textarea{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:var(--text)}
+textarea{min-height:85px;resize:vertical}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer;font-weight:650}
+.primary{background:var(--blue);color:white;width:100%;margin-top:15px}
+.secondary{background:var(--pale2);color:var(--navy)}
+.danger{background:var(--redbg);color:var(--red)}
+.cancel{background:#e2e8f0;color:#334155;width:100%;margin-top:8px}
+.list-title{display:flex;justify-content:space-between;align-items:center;margin:22px 2px 12px;color:var(--navy)}
+.list-title h2{font-size:19px;margin:0}
+.count{font-size:13px;color:var(--muted)}
+.remaining{border-radius:12px;padding:12px 10px;text-align:center;margin-bottom:13px;background:var(--pale2);color:var(--blue)}
+.remaining.urgent{background:var(--redbg);color:#b91c1c}
+.remaining.expired{background:#e2e8f0;color:#475569}
+.remaining .caption{font-size:13px;font-weight:700}
+.remaining .big{font-size:28px;font-weight:800;line-height:1.25;margin-top:2px}
+.date{font-size:20px;font-weight:800;color:var(--navy);margin:3px 0 12px}
+.info-line{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.shop{font-size:17px;font-weight:750;color:var(--navy);overflow-wrap:anywhere}
+.plan{font-size:13px;color:var(--blue);font-weight:700;background:var(--pale);padding:5px 9px;border-radius:99px;white-space:nowrap}
+.menu{background:var(--pale);border-radius:10px;padding:10px 12px;margin:12px 0}
+.menu small{display:block;color:var(--blue);margin-bottom:4px}
+.menu strong{color:var(--navy);overflow-wrap:anywhere}
+.memo{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;color:#475569}
+.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.actions button{padding:8px 12px;font-size:14px}
+.empty{text-align:center;color:var(--muted);background:white;border:1px dashed var(--border);padding:26px 15px;border-radius:16px}
+@media(max-width:480px){.row{grid-template-columns:1fr}body{padding:14px 12px 32px}.date{font-size:19px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>入稿〆切管理</h1>
+<p>同人印刷の締切を近い順に管理</p>
+</header>
+
+<section class="form-card">
+<h2 id="formTitle">締切を登録</h2>
+<form id="deadlineForm">
+<input type="hidden" id="editId">
+<label for="shop">印刷所名 *</label>
+<input id="shop" required placeholder="例：印刷所名">
+<label for="menu">印刷注文メニュー名</label>
+<input id="menu" placeholder="例：新刊セット・ポスター印刷">
+<label for="plan">印刷プラン</label>
+<input id="plan" placeholder="例：通常・早割・超早割">
+<div class="row">
+<div>
+<label for="date">入稿締切日 *</label>
+<input id="date" type="date" required>
+</div>
+<div>
+<label for="time">入稿締切時刻 *</label>
+<input id="time" type="time" required>
+</div>
+</div>
+<label for="memo">メモ</label>
+<textarea id="memo" placeholder="仕様、部数、注意点など"></textarea>
+<button class="primary" type="submit" id="submitBtn">登録する</button>
+<button class="cancel" type="button" id="cancelBtn" hidden>編集をキャンセル</button>
+</form>
+</section>
+
+<div class="list-title">
+<h2>登録済みの締切</h2><span class="count" id="count"></span>
+</div>
+<div id="list"></div>
+</main>
+<script>
+const STORAGE_KEY="doujinDeadlineManager_v1";
+let deadlines=[];
+try{deadlines=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]");if(!Array.isArray(deadlines))deadlines=[];}catch(e){deadlines=[];}
+const form=document.getElementById("deadlineForm");
+const $=id=>document.getElementById(id);
+function save(){localStorage.setItem(STORAGE_KEY,JSON.stringify(deadlines));}
+function deadlineDate(item){return new Date(`${item.date}T${item.time||"23:59"}:00`);}
+function remainingText(item){
+ const diff=deadlineDate(item).getTime()-Date.now();
+ if(diff<0)return {text:"締切済",className:"expired"};
+ const days=Math.floor(diff/86400000);
+ if(days===0)return {text:"本日締切",className:"urgent"};
+ if(days<=3)return {text:`あと ${days} 日`,className:"urgent"};
+ return {text:`あと ${days} 日`,className:""};
+}
+function formatDate(item){
+ const d=new Date(`${item.date}T00:00:00`);
+ const weekdays=["日","月","火","水","木","金","土"];
+ return `${d.getMonth()+1}/${d.getDate()}（${weekdays[d.getDay()]}） ${item.time}`;
+}
+function render(){
+ const list=$("list");
+ const sorted=[...deadlines].sort((a,b)=>deadlineDate(a)-deadlineDate(b));
+ $("count").textContent=`${deadlines.length}件`;
+ if(!sorted.length){list.innerHTML='<div class="empty">締切はまだ登録されていません。<br>上のフォームから登録してください。</div>';return;}
+ list.innerHTML=sorted.map(item=>{
+   const r=remainingText(item);
+   return `<article class="deadline-card">
+     <div class="remaining ${r.className}"><div class="caption">締切まで</div><div class="big">${r.text}</div></div>
+     <div class="date">${formatDate(item)}</div>
+     <div class="info-line"><div class="shop">${escapeHTML(item.shop)}</div>${item.plan?`<span class="plan">${escapeHTML(item.plan)}</span>`:""}</div>
+     ${item.menu?`<div class="menu"><small>印刷注文メニュー</small><strong>${escapeHTML(item.menu)}</strong></div>`:""}
+     ${item.memo?`<div class="memo">${escapeHTML(item.memo)}</div>`:""}
+     <div class="actions"><button class="secondary" onclick="editItem('${item.id}')">編集</button><button class="danger" onclick="deleteItem('${item.id}')">削除</button></div>
+   </article>`;
+ }).join("");
+}
+function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+form.addEventListener("submit",e=>{
+ e.preventDefault();
+ const id=$("editId").value;
+ const item={id:id||String(Date.now()),shop:$("shop").value.trim(),menu:$("menu").value.trim(),plan:$("plan").value.trim(),date:$("date").value,time:$("time").value,memo:$("memo").value.trim()};
+ if(id){deadlines=deadlines.map(x=>x.id===id?item:x);}else deadlines.push(item);
+ save();resetForm();render();
+});
+function editItem(id){
+ const item=deadlines.find(x=>x.id===id);if(!item)return;
+ $("editId").value=item.id;$("shop").value=item.shop;$("menu").value=item.menu||"";
+ $("plan").value=item.plan||"";$("date").value=item.date;$("time").value=item.time;
+ $("memo").value=item.memo||"";
+ $("formTitle").textContent="締切を編集";$("submitBtn").textContent="変更を保存";
+ $("cancelBtn").hidden=false;window.scrollTo({top:0,behavior:"smooth"});
+}
+function deleteItem(id){
+ if(!confirm("この締切を削除しますか？"))return;
+ deadlines=deadlines.filter(x=>x.id!==id);save();render();
+ if($("editId").value===id)resetForm();
+}
+function resetForm(){
+ form.reset();$("editId").value="";$("formTitle").textContent="締切を登録";
+ $("submitBtn").textContent="登録する";$("cancelBtn").hidden=true;
+}
+$("cancelBtn").addEventListener("click",resetForm);
+render();
+</script>
+</body>
+</html>
