@@ -25,6 +25,7 @@ textarea{min-height:85px;resize:vertical}
 button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer;font-weight:650}
 .primary{background:var(--blue);color:white;width:100%;margin-top:15px}
 .secondary{background:var(--pale2);color:var(--navy)}
+.outline{background:var(--white);color:var(--blue);border:1px solid var(--border)}
 .danger{background:var(--redbg);color:var(--red)}
 .cancel{background:#e2e8f0;color:#334155;width:100%;margin-top:8px}
 .list-title{display:flex;justify-content:space-between;align-items:center;margin:22px 2px 12px;color:var(--navy)}
@@ -43,7 +44,7 @@ button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer
 .menu small{display:block;color:var(--blue);margin-bottom:4px}
 .menu strong{color:var(--navy);overflow-wrap:anywhere}
 .memo{font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere;color:#475569}
-.actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:14px}
 .actions button{padding:8px 12px;font-size:14px}
 .empty{text-align:center;color:var(--muted);background:white;border:1px dashed var(--border);padding:26px 15px;border-radius:16px}
 @media(max-width:480px){.row{grid-template-columns:1fr}body{padding:14px 12px 32px}.date{font-size:19px}}
@@ -140,11 +141,24 @@ function render(){
      ${item.menu?`<div class="menu"><small>印刷注文メニュー</small><strong>${escapeHTML(item.menu)}</strong></div>`:""}
      ${item.price!==null&&item.price!==""&&item.price!==undefined?`<div class="menu"><small>印刷費</small><strong>${Number(item.price).toLocaleString("ja-JP")} 円</strong></div>`:""}
      ${item.memo?`<div class="memo">${escapeHTML(item.memo)}</div>`:""}
-     <div class="actions"><button class="secondary" onclick="editItem('${item.id}')">編集</button><button class="danger" onclick="deleteItem('${item.id}')">削除</button></div>
+     <div class="actions">
+       <button class="outline" onclick="copyItem('${item.id}')">コピー</button>
+       <button class="secondary" onclick="editItem('${item.id}')">編集</button>
+       <button class="danger" onclick="deleteItem('${item.id}')">削除</button>
+     </div>
    </article>`;
  }).join("");
 }
 function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function fillForm(item){
+ $("shop").value=item.shop;
+ $("menu").value=item.menu||"";
+ $("plan").value=item.plan||"";
+ $("price").value=item.price??"";
+ $("date").value=item.date;
+ $("time").value=item.time;
+ $("memo").value=item.memo||"";
+}
 form.addEventListener("submit",e=>{
  e.preventDefault();
  const id=$("editId").value;
@@ -154,11 +168,23 @@ form.addEventListener("submit",e=>{
 });
 function editItem(id){
  const item=deadlines.find(x=>x.id===id);if(!item)return;
- $("editId").value=item.id;$("shop").value=item.shop;$("menu").value=item.menu||"";
- $("plan").value=item.plan||"";$("price").value=item.price??"";$("date").value=item.date;$("time").value=item.time;
- $("memo").value=item.memo||"";
- $("formTitle").textContent="締切を編集";$("submitBtn").textContent="変更を保存";
- $("cancelBtn").hidden=false;window.scrollTo({top:0,behavior:"smooth"});
+ $("editId").value=item.id;
+ fillForm(item);
+ $("formTitle").textContent="締切を編集";
+ $("submitBtn").textContent="変更を保存";
+ $("cancelBtn").textContent="編集をキャンセル";
+ $("cancelBtn").hidden=false;
+ window.scrollTo({top:0,behavior:"smooth"});
+}
+function copyItem(id){
+ const item=deadlines.find(x=>x.id===id);if(!item)return;
+ $("editId").value="";
+ fillForm(item);
+ $("formTitle").textContent="締切を登録（コピーから作成）";
+ $("submitBtn").textContent="コピーして登録する";
+ $("cancelBtn").textContent="コピーをキャンセル";
+ $("cancelBtn").hidden=false;
+ window.scrollTo({top:0,behavior:"smooth"});
 }
 function deleteItem(id){
  if(!confirm("この締切を削除しますか？"))return;
@@ -175,3 +201,6 @@ render();
 </script>
 </body>
 </html>
+```[cite: 1]
+
+フォームを開かずにワンクリックでそのまま複製リストに追加する形式や、コピー時に締切日だけを空欄にする仕様への調整も可能ですので、希望があればお知らせください。
