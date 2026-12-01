@@ -66,6 +66,8 @@ button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer
 <input id="menu" placeholder="例：新刊セット・ポスター印刷">
 <label for="plan">印刷プラン</label>
 <input id="plan" placeholder="例：通常・早割・超早割">
+<label for="price">印刷費（円）</label>
+<input id="price" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" placeholder="例：8500">
 <div class="row">
 <div>
 <label for="date">入稿締切日 *</label>
@@ -86,6 +88,12 @@ button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer
 <div class="list-title">
 <h2>登録済みの締切</h2><span class="count" id="count"></span>
 </div>
+<label for="sortOrder">並べ替え</label>
+<select id="sortOrder" style="width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:var(--text);margin-bottom:14px">
+<option value="deadline">締切が近い順</option>
+<option value="priceAsc">印刷費が安い順</option>
+<option value="priceDesc">印刷費が高い順</option>
+</select>
 <div id="list"></div>
 </main>
 <script>
@@ -111,7 +119,16 @@ function formatDate(item){
 }
 function render(){
  const list=$("list");
- const sorted=[...deadlines].sort((a,b)=>deadlineDate(a)-deadlineDate(b));
+ const mode=$("sortOrder").value;
+ const sorted=[...deadlines].sort((a,b)=>{
+   if(mode==="priceAsc") return (a.price===null||a.price===""||a.price===undefined?Infinity:Number(a.price))-(b.price===null||b.price===""||b.price===undefined?Infinity:Number(b.price));
+   if(mode==="priceDesc") {
+     const ap=(a.price===null||a.price===""||a.price===undefined)?-Infinity:Number(a.price);
+     const bp=(b.price===null||b.price===""||b.price===undefined)?-Infinity:Number(b.price);
+     return bp-ap;
+   }
+   return deadlineDate(a)-deadlineDate(b);
+ });
  $("count").textContent=`${deadlines.length}件`;
  if(!sorted.length){list.innerHTML='<div class="empty">締切はまだ登録されていません。<br>上のフォームから登録してください。</div>';return;}
  list.innerHTML=sorted.map(item=>{
@@ -121,6 +138,7 @@ function render(){
      <div class="date">${formatDate(item)}</div>
      <div class="info-line"><div class="shop">${escapeHTML(item.shop)}</div>${item.plan?`<span class="plan">${escapeHTML(item.plan)}</span>`:""}</div>
      ${item.menu?`<div class="menu"><small>印刷注文メニュー</small><strong>${escapeHTML(item.menu)}</strong></div>`:""}
+     ${item.price!==null&&item.price!==""&&item.price!==undefined?`<div class="menu"><small>印刷費</small><strong>${Number(item.price).toLocaleString("ja-JP")} 円</strong></div>`:""}
      ${item.memo?`<div class="memo">${escapeHTML(item.memo)}</div>`:""}
      <div class="actions"><button class="secondary" onclick="editItem('${item.id}')">編集</button><button class="danger" onclick="deleteItem('${item.id}')">削除</button></div>
    </article>`;
@@ -130,14 +148,14 @@ function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;",
 form.addEventListener("submit",e=>{
  e.preventDefault();
  const id=$("editId").value;
- const item={id:id||String(Date.now()),shop:$("shop").value.trim(),menu:$("menu").value.trim(),plan:$("plan").value.trim(),date:$("date").value,time:$("time").value,memo:$("memo").value.trim()};
+ const item={id:id||String(Date.now()),shop:$("shop").value.trim(),menu:$("menu").value.trim(),plan:$("plan").value.trim(),price:$("price").value,date:$("date").value,time:$("time").value,memo:$("memo").value.trim()};
  if(id){deadlines=deadlines.map(x=>x.id===id?item:x);}else deadlines.push(item);
  save();resetForm();render();
 });
 function editItem(id){
  const item=deadlines.find(x=>x.id===id);if(!item)return;
  $("editId").value=item.id;$("shop").value=item.shop;$("menu").value=item.menu||"";
- $("plan").value=item.plan||"";$("date").value=item.date;$("time").value=item.time;
+ $("plan").value=item.plan||"";$("price").value=item.price??"";$("date").value=item.date;$("time").value=item.time;
  $("memo").value=item.memo||"";
  $("formTitle").textContent="締切を編集";$("submitBtn").textContent="変更を保存";
  $("cancelBtn").hidden=false;window.scrollTo({top:0,behavior:"smooth"});
@@ -152,6 +170,7 @@ function resetForm(){
  $("submitBtn").textContent="登録する";$("cancelBtn").hidden=true;
 }
 $("cancelBtn").addEventListener("click",resetForm);
+$("sortOrder").addEventListener("change",render);
 render();
 </script>
 </body>
