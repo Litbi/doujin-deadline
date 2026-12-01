@@ -116,8 +116,151 @@ button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer
 <script>
 const GAS_WEB_APP_URL="https://script.google.com/macros/s/AKfycbwOylgXccMLomplEDwVVz4twX9h2wbAbcN-NnvYaUJjzFFdD0qKNxLtgNo34WQ6RJs1/exec";
 const STORAGE_KEY="doujinDeadlineManager_v1";
+
+function pad2(n){
+  return String(n).padStart(2,"0");
+}
+
+function isSheetsTimeOnlyYear(year){
+  return year === 1899 || year === 1900;
+}
+
+function formatLocalYMD(d){
+  if(!(d instanceof Date) || Number.isNaN(d.getTime())) return "";
+  return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+}
+
+function formatLocalHM(d){
+  if(!(d instanceof Date) || Number.isNaN(d.getTime())) return "";
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+}
+
+function parseFlexibleDate(val){
+  if(!val) return null;
+  if(val instanceof Date){
+    return Number.isNaN(val.getTime()) ? null : val;
+  }
+  const s=String(val).trim();
+  if(!s) return null;
+
+  // YYYY-MM-DD または YYYY/MM/DD
+  const ymdMatch=s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  if(ymdMatch){
+    const y=Number(ymdMatch[1]);
+    const m=Number(ymdMatch[2]);
+    const day=Number(ymdMatch[3]);
+    const d=new Date(y,m-1,day,0,0,0,0);
+    return Number.isNaN(d.getTime()) ? null : d;
+  }
+
+  // HH:mm または HH:mm:ss のみの文字列
+  const hmOnlyMatch=s.match(/^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/);
+  if(hmOnlyMatch){
+    const h=Number(hmOnlyMatch[1]);
+    const min=Number(hmOnlyMatch[2]);
+    if(h>=0 && h<=23 && min>=0 && min<=59){
+      return new Date(1899,11,30,h,min,0,0);
+    }
+  }
+
+  // ISO文字列や日時文字列
+  const d=new Date(s);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function normalizeDateStr(rawDate, rawTime){
+  // 時刻のみの文字列がdateに入っている場合は日付として扱わない
+  if(rawDate && typeof rawDate === "string"){
+    const s=rawDate.trim();
+    if(/^\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(s)){
+      return "";
+    }
+    const ymdMatch=s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/);
+    if(ymdMatch){
+      const y=Number(ymdMatch[1]);
+      if(isSheetsTimeOnlyYear(y)) return "";
+      const m=Number(ymdMatch[2]);
+      const day=Number(ymdMatch[3]);
+      if(m>=1 && m<=12 && day>=1 && day<=31){
+        return `${y}-${pad2(m)}-${pad2(day)}`;
+      }
+    }
+  }
+
+  const parsedDate=parseFlexibleDate(rawDate);
+  if(parsedDate && !isSheetsTimeOnlyYear(parsedDate.getFullYear())){
+    return formatLocalYMD(parsedDate);
+  }
+
+  // dateが空でtime側に日付付き文字列が入っている場合
+  const parsedTime=parseFlexibleDate(rawTime);
+  if(parsedTime && !isSheetsTimeOnlyYear(parsedTime.getFullYear())){
+    return formatLocalYMD(parsedTime);
+  }
+
+  return "";
+}
+
+function normalizeTimeStr(rawTime, rawDate){
+  if(rawTime !== null && rawTime !== undefined && String(rawTime).trim() !== ""){
+    const s=String(rawTime).trim();
+    const hmMatch=s.match(/^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/);
+    if(hmMatch){
+      const h=Number(hmMatch[1]);
+      const min=Number(hmMatch[2]);
+      if(h>=0 && h<=23 && min>=0 && min<=59){
+        return `${pad2(h)}:${pad2(min)}`;
+      }
+    }
+    const d=parseFlexibleDate(s);
+    if(d) return formatLocalHM(d);
+  }
+
+  if(rawDate !== null && rawDate !== undefined && String(rawDate).trim() !== ""){
+    const s=String(rawDate).trim();
+    // 日付文字列に時刻が含まれる場合（例: 2026-12-05T13:00:00 または 2026-12-05 13:00）
+    if(!/^\d{4}[-/]\d{1,2}[-/]\d{1,2}$/.test(s)){
+      const d=parseFlexibleDate(s);
+      if(d){
+        const hm=formatLocalHM(d);
+        if(hm !== "00:00" || /T\d{2}:\d{2}|\s\d{1,2}:\d{2}/.test(s)){
+          return hm;
+        }
+      }
+    }
+  }
+
+  return "23:59";
+}
+
+function normalizeItem(raw){
+  if(!raw || typeof raw !== "object") return null;
+  const date=normalizeDateStr(raw.date ?? raw.deadlineDate, raw.time ?? raw.deadlineTime);
+  const time=normalizeTimeStr(raw.time ?? raw.deadlineTime, raw.date ?? raw.deadlineDate);
+  return {
+    id: String(raw.id ?? Date.now() + Math.random()),
+    shop: String(raw.shop ?? "").trim(),
+    menu: String(raw.menu ?? "").trim(),
+    plan: String(raw.plan ?? "").trim(),
+    price: raw.price ?? "",
+    date,
+    time,
+    memo: String(raw.memo ?? "").trim()
+  };
+}
+
+function normalizeList(arr){
+  if(!Array.isArray(arr)) return [];
+  return arr.map(normalizeItem).filter(Boolean);
+}
+
 let deadlines=[];
-try{deadlines=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]");if(!Array.isArray(deadlines))deadlines=[];}catch(e){deadlines=[];}
+try{
+  const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]");
+  deadlines=normalizeList(saved);
+}catch(e){
+  deadlines=[];
+}
 
 const form=document.getElementById("deadlineForm");
 const $=id=>document.getElementById(id);
@@ -127,10 +270,11 @@ function setStatus(msg){
 }
 
 function saveLocal(){
- localStorage.setItem(STORAGE_KEY,JSON.stringify(deadlines));
+ localStorage.setItem(STORAGE_KEY,JSON.stringify(normalizeList(deadlines)));
 }
 
 async function syncToCloud(){
+ deadlines=normalizeList(deadlines);
  saveLocal();
  setStatus("クラウドへ反映中...");
  try{
@@ -163,7 +307,7 @@ async function loadFromCloud(manual=false){
    }
    if(data && data.ok===false)throw new Error(data.error||"取得失敗");
    if(Array.isArray(data.deadlines)){
-     deadlines=data.deadlines;
+     deadlines=normalizeList(data.deadlines);
      saveLocal();
      render();
      setStatus(`最新データを取得済み（${new Date().toLocaleTimeString("ja-JP")}）`);
@@ -176,33 +320,60 @@ async function loadFromCloud(manual=false){
  }
 }
 
-function deadlineDate(item){return new Date(`${item.date}T${item.time||"23:59"}:00`);}
+function deadlineDate(item){
+  const norm=normalizeItem(item);
+  const dStr=norm && norm.date ? norm.date : "";
+  const tStr=norm && norm.time ? norm.time : "23:59";
+  const dMatch=dStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if(!dMatch) return new Date(NaN);
+  const tMatch=tStr.match(/^(\d{2}):(\d{2})$/);
+  const hh=tMatch ? Number(tMatch[1]) : 23;
+  const mm=tMatch ? Number(tMatch[2]) : 59;
+  return new Date(Number(dMatch[1]),Number(dMatch[2])-1,Number(dMatch[3]),hh,mm,0,0);
+}
+
 function remainingText(item){
- const diff=deadlineDate(item).getTime()-Date.now();
+ const target=deadlineDate(item);
+ if(Number.isNaN(target.getTime()))return {text:"日付未設定",className:"expired"};
+ const diff=target.getTime()-Date.now();
  if(diff<0)return {text:"締切済",className:"expired"};
  const days=Math.floor(diff/86400000);
  if(days===0)return {text:"本日締切",className:"urgent"};
  if(days<=3)return {text:`あと ${days} 日`,className:"urgent"};
  return {text:`あと ${days} 日`,className:""};
 }
+
 function formatDate(item){
- const d=new Date(`${item.date}T00:00:00`);
+ const norm=normalizeItem(item);
+ const dMatch=norm && norm.date ? norm.date.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
+ const tStr=norm && norm.time ? norm.time : "";
+ if(!dMatch) return tStr ? `日付未設定 ${tStr}` : "日付未設定";
+ const d=new Date(Number(dMatch[1]),Number(dMatch[2])-1,Number(dMatch[3]),0,0,0,0);
+ if(Number.isNaN(d.getTime())) return tStr ? `日付未設定 ${tStr}` : "日付未設定";
  const weekdays=["日","月","火","水","木","金","土"];
- return `${d.getMonth()+1}/${d.getDate()}（${weekdays[d.getDay()]}） ${item.time}`;
+ const weekday=weekdays[d.getDay()] ?? "";
+ return `${d.getMonth()+1}/${d.getDate()}（${weekday}）${tStr ? ` ${tStr}` : ""}`;
 }
+
 function render(){
  const list=$("list");
  const mode=$("sortOrder").value;
- const sorted=[...deadlines].sort((a,b)=>{
+ const normalizedList=normalizeList(deadlines);
+ const sorted=[...normalizedList].sort((a,b)=>{
    if(mode==="priceAsc") return (a.price===null||a.price===""||a.price===undefined?Infinity:Number(a.price))-(b.price===null||b.price===""||b.price===undefined?Infinity:Number(b.price));
    if(mode==="priceDesc") {
      const ap=(a.price===null||a.price===""||a.price===undefined)?-Infinity:Number(a.price);
      const bp=(b.price===null||b.price===""||b.price===undefined)?-Infinity:Number(b.price);
      return bp-ap;
    }
-   return deadlineDate(a)-deadlineDate(b);
+   const ta=deadlineDate(a).getTime();
+   const tb=deadlineDate(b).getTime();
+   if(Number.isNaN(ta) && Number.isNaN(tb)) return 0;
+   if(Number.isNaN(ta)) return 1;
+   if(Number.isNaN(tb)) return -1;
+   return ta-tb;
  });
- $("count").textContent=`${deadlines.length}件`;
+ $("count").textContent=`${normalizedList.length}件`;
  if(!sorted.length){list.innerHTML='<div class="empty">締切はまだ登録されていません。<br>上のフォームから登録してください。</div>';return;}
  list.innerHTML=sorted.map(item=>{
    const r=remainingText(item);
@@ -211,66 +382,85 @@ function render(){
      <div class="date">${formatDate(item)}</div>
      <div class="info-line"><div class="shop">${escapeHTML(item.shop)}</div>${item.plan?`<span class="plan">${escapeHTML(item.plan)}</span>`:""}</div>
      ${item.menu?`<div class="menu"><small>印刷注文メニュー</small><strong>${escapeHTML(item.menu)}</strong></div>`:""}
-     ${item.price!==null&&item.price!==""&&item.price!==undefined?`<div class="menu"><small>印刷費</small><strong>${Number(item.price).toLocaleString("ja-JP")} 円</strong></div>`:""}
+     ${item.price!==null&&item.price!==""&&item.price!==undefined&&!Number.isNaN(Number(item.price))?`<div class="menu"><small>印刷費</small><strong>${Number(item.price).toLocaleString("ja-JP")} 円</strong></div>`:""}
      ${item.memo?`<div class="memo">${escapeHTML(item.memo)}</div>`:""}
      <div class="actions">
-       <button class="outline" onclick="copyItem('${item.id}')">コピー</button>
-       <button class="secondary" onclick="editItem('${item.id}')">編集</button>
-       <button class="danger" onclick="deleteItem('${item.id}')">削除</button>
+       <button class="outline" onclick="copyItem('${escapeHTML(item.id)}')">コピー</button>
+       <button class="secondary" onclick="editItem('${escapeHTML(item.id)}')">編集</button>
+       <button class="danger" onclick="deleteItem('${escapeHTML(item.id)}')">削除</button>
      </div>
    </article>`;
  }).join("");
 }
+
 function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-function fillForm(item){
- $("shop").value=item.shop;
- $("menu").value=item.menu||"";
- $("plan").value=item.plan||"";
- $("price").value=item.price??"";
- $("date").value=item.date;
- $("time").value=item.time;
- $("memo").value=item.memo||"";
+
+function fillForm(item,{clearSchedule=false}={}){
+ const norm=normalizeItem(item) || {};
+ $("shop").value=norm.shop||"";
+ $("menu").value=norm.menu||"";
+ $("plan").value=norm.plan||"";
+ $("price").value=norm.price??"";
+ $("date").value=clearSchedule ? "" : (norm.date||"");
+ $("time").value=clearSchedule ? "" : (norm.time||"");
+ $("memo").value=norm.memo||"";
 }
+
 form.addEventListener("submit",async e=>{
  e.preventDefault();
  const id=$("editId").value;
- const item={id:id||String(Date.now()),shop:$("shop").value.trim(),menu:$("menu").value.trim(),plan:$("plan").value.trim(),price:$("price").value,date:$("date").value,time:$("time").value,memo:$("memo").value.trim()};
- if(id){deadlines=deadlines.map(x=>x.id===id?item:x);}else deadlines.push(item);
+ const item=normalizeItem({
+   id:id||String(Date.now()),
+   shop:$("shop").value.trim(),
+   menu:$("menu").value.trim(),
+   plan:$("plan").value.trim(),
+   price:$("price").value,
+   date:$("date").value,
+   time:$("time").value,
+   memo:$("memo").value.trim()
+ });
+ if(id){deadlines=deadlines.map(x=>String(x.id)===String(id)?item:x);}else deadlines.push(item);
+ deadlines=normalizeList(deadlines);
  render();
  resetForm();
  await syncToCloud();
 });
+
 function editItem(id){
- const item=deadlines.find(x=>x.id===id);if(!item)return;
+ const item=deadlines.find(x=>String(x.id)===String(id));if(!item)return;
  $("editId").value=item.id;
- fillForm(item);
+ fillForm(item,{clearSchedule:false});
  $("formTitle").textContent="締切を編集";
  $("submitBtn").textContent="変更を保存";
  $("cancelBtn").textContent="編集をキャンセル";
  $("cancelBtn").hidden=false;
  window.scrollTo({top:0,behavior:"smooth"});
 }
+
 function copyItem(id){
- const item=deadlines.find(x=>x.id===id);if(!item)return;
+ const item=deadlines.find(x=>String(x.id)===String(id));if(!item)return;
  $("editId").value="";
- fillForm(item);
+ fillForm(item,{clearSchedule:true});
  $("formTitle").textContent="締切を登録（コピーから作成）";
  $("submitBtn").textContent="コピーして登録する";
  $("cancelBtn").textContent="コピーをキャンセル";
  $("cancelBtn").hidden=false;
  window.scrollTo({top:0,behavior:"smooth"});
 }
+
 async function deleteItem(id){
  if(!confirm("この締切を削除しますか？"))return;
- deadlines=deadlines.filter(x=>x.id!==id);
+ deadlines=deadlines.filter(x=>String(x.id)!==String(id));
  render();
- if($("editId").value===id)resetForm();
+ if($("editId").value===String(id))resetForm();
  await syncToCloud();
 }
+
 function resetForm(){
  form.reset();$("editId").value="";$("formTitle").textContent="締切を登録";
  $("submitBtn").textContent="登録する";$("cancelBtn").hidden=true;
 }
+
 $("cancelBtn").addEventListener("click",resetForm);
 $("sortOrder").addEventListener("change",render);
 $("refreshBtn").addEventListener("click",()=>loadFromCloud(true));
@@ -279,3 +469,4 @@ loadFromCloud(false);
 </script>
 </body>
 </html>
+```[cite: 16]
