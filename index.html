@@ -23,7 +23,7 @@ header h1{font-size:23px;margin:0 0 6px}header p{margin:0;color:#dbeafe;font-siz
 .form-card,.deadline-card{background:white;border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:15px;box-shadow:0 2px 9px #1d4ed80b}
 .form-card h2{font-size:18px;color:var(--navy);margin:0 0 14px}
 label{display:block;font-size:14px;font-weight:650;color:var(--navy);margin:12px 0 6px}
-input,textarea{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:var(--text)}
+input,textarea,select{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:var(--text)}
 textarea{min-height:85px;resize:vertical}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer;font-weight:650}
@@ -32,7 +32,9 @@ button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer
 .outline{background:var(--white);color:var(--blue);border:1px solid var(--border)}
 .danger{background:var(--redbg);color:var(--red)}
 .cancel{background:#e2e8f0;color:#334155;width:100%;margin-top:8px}
-.list-title{display:flex;justify-content:space-between;align-items:center;margin:22px 2px 12px;color:var(--navy)}
+.sync-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 2px 6px}
+.sync-status{font-size:13px;color:var(--muted)}
+.list-title{display:flex;justify-content:space-between;align-items:center;margin:16px 2px 12px;color:var(--navy)}
 .list-title h2{font-size:19px;margin:0}
 .count{font-size:13px;color:var(--muted)}
 .remaining{border-radius:12px;padding:12px 10px;text-align:center;margin-bottom:13px;background:var(--pale2);color:var(--blue)}
@@ -95,11 +97,16 @@ button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer
 </form>
 </section>
 
+<div class="sync-bar">
+<span class="sync-status" id="syncStatus">同期状態を確認中...</span>
+<button type="button" class="outline" id="refreshBtn" style="padding:8px 12px;font-size:14px">最新を取得</button>
+</div>
+
 <div class="list-title">
 <h2>登録済みの締切</h2><span class="count" id="count"></span>
 </div>
 <label for="sortOrder">並べ替え</label>
-<select id="sortOrder" style="width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:var(--text);margin-bottom:14px">
+<select id="sortOrder" style="margin-bottom:14px">
 <option value="deadline">締切が近い順</option>
 <option value="priceAsc">印刷費が安い順</option>
 <option value="priceDesc">印刷費が高い順</option>
@@ -107,12 +114,55 @@ button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer
 <div id="list"></div>
 </main>
 <script>
+const GAS_WEB_APP_URL="https://script.google.com/macros/s/AKfycbwOylgXccMLomplEDwVVz4twX9h2wbAbcN-NnvYaUJjzFFdD0qKNxLtgNo34WQ6RJs1/exec";
 const STORAGE_KEY="doujinDeadlineManager_v1";
 let deadlines=[];
 try{deadlines=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]");if(!Array.isArray(deadlines))deadlines=[];}catch(e){deadlines=[];}
+
 const form=document.getElementById("deadlineForm");
 const $=id=>document.getElementById(id);
-function save(){localStorage.setItem(STORAGE_KEY,JSON.stringify(deadlines));}
+
+function setStatus(msg){
+ $("syncStatus").textContent=msg;
+}
+
+function saveLocal(){
+ localStorage.setItem(STORAGE_KEY,JSON.stringify(deadlines));
+}
+
+async function syncToCloud(){
+ saveLocal();
+ setStatus("クラウドへ反映中...");
+ try{
+   const res=await fetch(GAS_WEB_APP_URL,{
+     method:"POST",
+     headers:{"Content-Type":"text/plain;charset=utf-8"},
+     body:JSON.stringify({deadlines})
+   });
+   if(!res.ok)throw new Error(`HTTP ${res.status}`);
+   setStatus(`全端末と同期済み（${new Date().toLocaleTimeString("ja-JP")}）`);
+ }catch(err){
+   setStatus(`同期エラー: ${err.message}`);
+ }
+}
+
+async function loadFromCloud(manual=false){
+ if(manual)setStatus("最新データを取得中...");
+ try{
+   const res=await fetch(GAS_WEB_APP_URL,{method:"GET",cache:"no-store"});
+   if(!res.ok)throw new Error(`HTTP ${res.status}`);
+   const data=await res.json();
+   if(Array.isArray(data.deadlines)){
+     deadlines=data.deadlines;
+     saveLocal();
+     render();
+     setStatus(`最新データを取得済み（${new Date().toLocaleTimeString("ja-JP")}）`);
+   }
+ }catch(err){
+   setStatus(`取得エラー: ${err.message}`);
+ }
+}
+
 function deadlineDate(item){return new Date(`${item.date}T${item.time||"23:59"}:00`);}
 function remainingText(item){
  const diff=deadlineDate(item).getTime()-Date.now();
@@ -168,12 +218,14 @@ function fillForm(item){
  $("time").value=item.time;
  $("memo").value=item.memo||"";
 }
-form.addEventListener("submit",e=>{
+form.addEventListener("submit",async e=>{
  e.preventDefault();
  const id=$("editId").value;
  const item={id:id||String(Date.now()),shop:$("shop").value.trim(),menu:$("menu").value.trim(),plan:$("plan").value.trim(),price:$("price").value,date:$("date").value,time:$("time").value,memo:$("memo").value.trim()};
  if(id){deadlines=deadlines.map(x=>x.id===id?item:x);}else deadlines.push(item);
- save();resetForm();render();
+ render();
+ resetForm();
+ await syncToCloud();
 });
 function editItem(id){
  const item=deadlines.find(x=>x.id===id);if(!item)return;
@@ -195,10 +247,12 @@ function copyItem(id){
  $("cancelBtn").hidden=false;
  window.scrollTo({top:0,behavior:"smooth"});
 }
-function deleteItem(id){
+async function deleteItem(id){
  if(!confirm("この締切を削除しますか？"))return;
- deadlines=deadlines.filter(x=>x.id!==id);save();render();
+ deadlines=deadlines.filter(x=>x.id!==id);
+ render();
  if($("editId").value===id)resetForm();
+ await syncToCloud();
 }
 function resetForm(){
  form.reset();$("editId").value="";$("formTitle").textContent="締切を登録";
@@ -206,10 +260,9 @@ function resetForm(){
 }
 $("cancelBtn").addEventListener("click",resetForm);
 $("sortOrder").addEventListener("change",render);
+$("refreshBtn").addEventListener("click",()=>loadFromCloud(true));
 render();
+loadFromCloud(false);
 </script>
 </body>
 </html>
-```[cite: 1]
-
-`index.html` と同じフォルダ（または同じ配信ディレクトリ）に `image.jpg` を配置すればそのまま表示されます。もし別フォルダに置く場合や、`manifest.json` 用の設定も必要であればお知らせください。
