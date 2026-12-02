@@ -20,7 +20,7 @@ header{background:linear-gradient(135deg,#1d4ed8,#2563eb);color:white;padding:22
 .header-inner{display:flex;align-items:center;gap:16px}
 .app-icon{width:64px;height:64px;border-radius:16px;object-fit:cover;flex-shrink:0;background:white;box-shadow:0 3px 10px #0f172a33}
 header h1{font-size:23px;margin:0 0 6px}header p{margin:0;color:#dbeafe;font-size:14px}
-.form-card,.deadline-card{background:white;border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:15px;box-shadow:0 2px 9px #1d4ed80b}
+.form-card,.deadline-card,.calendar-card{background:white;border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:15px;box-shadow:0 2px 9px #1d4ed80b}
 .form-card h2{font-size:18px;color:var(--navy);margin:0 0 14px}
 label{display:block;font-size:14px;font-weight:650;color:var(--navy);margin:12px 0 6px}
 input,textarea,select{width:100%;font:inherit;font-size:16px;padding:11px 12px;border:1px solid #cbd5e1;border-radius:10px;background:#fff;color:var(--text)}
@@ -34,7 +34,30 @@ button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer
 .cancel{background:#e2e8f0;color:#334155;width:100%;margin-top:8px}
 .sync-bar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin:14px 2px 6px}
 .sync-status{font-size:13px;color:var(--muted);overflow-wrap:anywhere}
-.list-title{display:flex;justify-content:space-between;align-items:center;margin:16px 2px 12px;color:var(--navy)}
+.cal-header{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.cal-title{font-size:18px;font-weight:800;color:var(--navy);margin:0}
+.cal-nav{display:flex;gap:6px;align-items:center}
+.cal-nav button{padding:7px 11px;font-size:13px}
+.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
+.cal-dow{font-size:12px;font-weight:700;color:var(--muted);padding:4px 0}
+.cal-dow.sun{color:#dc2626}
+.cal-dow.sat{color:#2563eb}
+.cal-day{min-height:54px;border:1px solid #e2e8f0;border-radius:10px;padding:4px 3px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;font-size:13px;color:var(--text);transition:border-color .15s,background .15s}
+.cal-day.empty-cell{border-color:transparent;background:transparent;cursor:default}
+.cal-day.has-deadline{background:var(--pale);border-color:#93c5fd;cursor:pointer;font-weight:700}
+.cal-day.has-deadline.urgent{background:var(--redbg);border-color:#fca5a5;color:#991b1b}
+.cal-day.has-deadline.expired{background:#f1f5f9;border-color:#cbd5e1;color:#64748b}
+.cal-day.today{box-shadow:inset 0 0 0 2px var(--blue2)}
+.cal-day.selected{background:var(--blue);border-color:var(--blue);color:#fff}
+.cal-badge{font-size:10px;line-height:1.1;padding:2px 5px;border-radius:99px;background:var(--blue);color:#fff;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cal-day.urgent .cal-badge{background:#dc2626}
+.cal-day.expired .cal-badge{background:#64748b}
+.cal-day.selected .cal-badge{background:#fff;color:var(--blue)}
+.cal-footer{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:10px;font-size:12px;color:var(--muted)}
+.cal-legend{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.cal-legend span{display:inline-flex;align-items:center;gap:4px}
+.dot{width:9px;height:9px;border-radius:99px;display:inline-block}
+.list-title{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 2px 12px;color:var(--navy)}
 .list-title h2{font-size:19px;margin:0}
 .count{font-size:13px;color:var(--muted)}
 .remaining{border-radius:12px;padding:12px 10px;text-align:center;margin-bottom:13px;background:var(--pale2);color:var(--blue)}
@@ -53,7 +76,7 @@ button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer
 .actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:8px;margin-top:14px}
 .actions button{padding:8px 12px;font-size:14px}
 .empty{text-align:center;color:var(--muted);background:white;border:1px dashed var(--border);padding:26px 15px;border-radius:16px}
-@media(max-width:480px){.row{grid-template-columns:1fr}body{padding:14px 12px 32px}.date{font-size:19px}.app-icon{width:54px;height:54px;border-radius:14px}header h1{font-size:20px}}
+@media(max-width:480px){.row{grid-template-columns:1fr}body{padding:14px 12px 32px}.date{font-size:19px}.app-icon{width:54px;height:54px;border-radius:14px}header h1{font-size:20px}.cal-day{min-height:48px;font-size:12px}}
 </style>
 </head>
 <body>
@@ -102,8 +125,28 @@ button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer
 <button type="button" class="outline" id="refreshBtn" style="padding:8px 12px;font-size:14px">最新を取得</button>
 </div>
 
+<section class="calendar-card" aria-label="締切カレンダー">
+<div class="cal-header">
+<h2 class="cal-title" id="calTitle"></h2>
+<div class="cal-nav">
+<button type="button" class="outline" id="prevMonthBtn">前月</button>
+<button type="button" class="secondary" id="todayMonthBtn">今月</button>
+<button type="button" class="outline" id="nextMonthBtn">翌月</button>
+</div>
+</div>
+<div class="cal-grid" id="calendarGrid"></div>
+<div class="cal-footer">
+<div class="cal-legend">
+<span><i class="dot" style="background:#dc2626"></i>3日以内・本日</span>
+<span><i class="dot" style="background:#1d4ed8"></i>締切あり</span>
+<span><i class="dot" style="background:#64748b"></i>締切済</span>
+</div>
+<button type="button" class="outline" id="clearDateFilterBtn" style="padding:5px 10px;font-size:12px" hidden>日付絞り込みを解除</button>
+</div>
+</section>
+
 <div class="list-title">
-<h2>登録済みの締切</h2><span class="count" id="count"></span>
+<h2 id="listHeading">登録済みの締切</h2><span class="count" id="count"></span>
 </div>
 <label for="sortOrder">並べ替え</label>
 <select id="sortOrder" style="margin-bottom:14px">
@@ -116,6 +159,11 @@ button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer
 <script>
 const GAS_WEB_APP_URL="https://script.google.com/macros/s/AKfycbwOylgXccMLomplEDwVVz4twX9h2wbAbcN-NnvYaUJjzFFdD0qKNxLtgNo34WQ6RJs1/exec";
 const STORAGE_KEY="doujinDeadlineManager_v1";
+
+const nowInit=new Date();
+let calYear=nowInit.getFullYear();
+let calMonth=nowInit.getMonth(); // 0-11
+let selectedDateStr="";
 
 function pad2(n){
   return String(n).padStart(2,"0");
@@ -174,376 +222,4 @@ function parseFlexibleDate(val){
     const m=Number(jpMatch[2]);
     const day=Number(jpMatch[3]);
     if(isSheetsTimeOnlyYear(y) || !isValidYMD(y,m,day)) return null;
-    const hh=jpMatch[4] !== undefined ? Number(jpMatch[4]) : 0;
-    const mm=jpMatch[5] !== undefined ? Number(jpMatch[5]) : 0;
-    const d=new Date(y,m-1,day,hh,mm,0,0);
-    return Number.isNaN(d.getTime()) ? null : d;
-  }
-
-  if(/^\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(s)){
-    return null;
-  }
-
-  const d=new Date(s);
-  if(Number.isNaN(d.getTime()) || isSheetsTimeOnlyYear(d.getFullYear())) return null;
-  return d;
-}
-
-function normalizeDateStr(rawDate, rawTime){
-  const candidates=[rawDate, rawTime];
-  for(const cand of candidates){
-    if(cand === null || cand === undefined || String(cand).trim() === "") continue;
-    const d=parseFlexibleDate(cand);
-    if(d){
-      const ymd=formatLocalYMD(d);
-      if(ymd) return ymd;
-    }
-  }
-  return "";
-}
-
-function normalizeTimeStr(rawTime, rawDate){
-  if(rawTime !== null && rawTime !== undefined && String(rawTime).trim() !== ""){
-    const s=String(rawTime).trim();
-    const hmMatch=s.match(/^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/);
-    if(hmMatch){
-      const h=Number(hmMatch[1]);
-      const min=Number(hmMatch[2]);
-      if(h>=0 && h<=23 && min>=0 && min<=59){
-        return `${pad2(h)}:${pad2(min)}`;
-      }
-    }
-    const d=new Date(s);
-    if(!Number.isNaN(d.getTime())){
-      return formatLocalHM(d);
-    }
-  }
-
-  if(rawDate !== null && rawDate !== undefined && String(rawDate).trim() !== ""){
-    const s=String(rawDate).trim();
-    const timePart=s.match(/(?:T|\s)(\d{1,2}):(\d{2})/);
-    if(timePart){
-      const h=Number(timePart[1]);
-      const min=Number(timePart[2]);
-      if(h>=0 && h<=23 && min>=0 && min<=59){
-        return `${pad2(h)}:${pad2(min)}`;
-      }
-    }
-  }
-
-  return "23:59";
-}
-
-function pickFirst(obj, keys){
-  if(!obj || typeof obj !== "object") return undefined;
-  for(const k of keys){
-    if(obj[k] !== undefined && obj[k] !== null && String(obj[k]).trim() !== ""){
-      return obj[k];
-    }
-  }
-  return undefined;
-}
-
-function normalizeItem(raw){
-  if(!raw || typeof raw !== "object") return null;
-  const rawDate=pickFirst(raw, ["date","deadlineDate","dueDate","deadline","datetime","dateStr"]);
-  const rawTime=pickFirst(raw, ["time","deadlineTime","dueTime","timeStr"]);
-  const date=normalizeDateStr(rawDate, rawTime);
-  const time=normalizeTimeStr(rawTime, rawDate);
-  const rawPrice=pickFirst(raw, ["price","cost","fee","amount"]);
-  return {
-    id: String(raw.id ?? Date.now() + Math.random()),
-    shop: String(pickFirst(raw, ["shop","printer","circle","name"]) ?? "").trim(),
-    menu: String(pickFirst(raw, ["menu","orderMenu","item","title"]) ?? "").trim(),
-    plan: String(pickFirst(raw, ["plan","course","割引"]) ?? "").trim(),
-    price: rawPrice ?? "",
-    date,
-    time,
-    memo: String(pickFirst(raw, ["memo","note","notes","comment"]) ?? "").trim(),
-    _rawDate: rawDate ?? ""
-  };
-}
-
-function normalizeList(arr){
-  if(!Array.isArray(arr)) return [];
-  return arr.map(normalizeItem).filter(Boolean);
-}
-
-let deadlines=[];
-try{
-  const saved=JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]");
-  deadlines=normalizeList(saved);
-}catch(e){
-  deadlines=[];
-}
-
-const form=document.getElementById("deadlineForm");
-const $=id=>document.getElementById(id);
-
-function setStatus(msg){
- const el=$("syncStatus");
- if(el) el.textContent=msg;
-}
-
-function saveLocal(){
- try{
-   localStorage.setItem(STORAGE_KEY,JSON.stringify(normalizeList(deadlines)));
- }catch(e){}
-}
-
-function extractDeadlinesArray(data){
-  if(Array.isArray(data)) return data;
-  if(data && Array.isArray(data.deadlines)) return data.deadlines;
-  if(data && data.data && Array.isArray(data.data.deadlines)) return data.data.deadlines;
-  if(data && Array.isArray(data.items)) return data.items;
-  return null;
-}
-
-async function fetchWithTimeout(url, options={}, timeoutMs=10000){
-  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-  const timer = setTimeout(()=>{
-    if(controller) controller.abort();
-  }, timeoutMs);
-  try{
-    return await fetch(url, {
-      ...options,
-      signal: controller ? controller.signal : undefined
-    });
-  }catch(err){
-    if(err && err.name === "AbortError"){
-      throw new Error("通信がタイムアウトしました");
-    }
-    throw err;
-  }finally{
-    clearTimeout(timer);
-  }
-}
-
-async function syncToCloud(){
- deadlines=normalizeList(deadlines);
- saveLocal();
- setStatus("クラウドへ反映中...");
- try{
-   const res=await fetchWithTimeout(GAS_WEB_APP_URL,{
-     method:"POST",
-     headers:{"Content-Type":"text/plain;charset=utf-8"},
-     body:JSON.stringify({deadlines})
-   },10000);
-   if(!res.ok)throw new Error(`HTTP ${res.status}`);
-   const data=await res.json();
-   if(data && data.ok===false)throw new Error(data.error||"保存失敗");
-   setStatus(`全端末と同期済み（${new Date().toLocaleTimeString("ja-JP")}）`);
- }catch(err){
-   const detail=err && err.message ? err.message : String(err);
-   setStatus(`同期エラー: ${detail}（ローカル保存済み）`);
- }
-}
-
-async function loadFromCloud(manual=false){
- setStatus(manual ? "最新データを取得中..." : "クラウドを確認中...");
- try{
-   const url=`${GAS_WEB_APP_URL}?t=${Date.now()}`;
-   const res=await fetchWithTimeout(url,{method:"GET",cache:"no-store",redirect:"follow"},10000);
-   if(!res.ok)throw new Error(`HTTP ${res.status}`);
-   const text=await res.text();
-   let data;
-   try{
-     data=JSON.parse(text);
-   }catch{
-     throw new Error("GASからJSON以外が返されました（公開設定やURLを確認してください）");
-   }
-   if(data && data.ok===false)throw new Error(data.error||"取得失敗");
-   const list=extractDeadlinesArray(data);
-   if(Array.isArray(list)){
-     deadlines=normalizeList(list);
-     saveLocal();
-     render();
-     const invalidCount=deadlines.filter(x=>!x.date).length;
-     if(invalidCount>0){
-       const sample=deadlines.find(x=>!x.date);
-       setStatus(`最新データを取得済み（${new Date().toLocaleTimeString("ja-JP")}）※日付未解釈 ${invalidCount}件（元値: ${String(sample?._rawDate ?? "")}）`);
-     }else{
-       setStatus(`最新データを取得済み（${new Date().toLocaleTimeString("ja-JP")}）`);
-     }
-   }else{
-     throw new Error("データ形式が不正です");
-   }
- }catch(err){
-   const detail=err && err.message ? err.message : String(err);
-   setStatus(`取得エラー: ${detail}（ローカル表示中）`);
- }
-}
-
-function deadlineDate(item){
-  const norm=normalizeItem(item);
-  const dStr=norm && norm.date ? norm.date : "";
-  const tStr=norm && norm.time ? norm.time : "23:59";
-  const dMatch=dStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if(!dMatch) return null;
-  const y=Number(dMatch[1]);
-  const m=Number(dMatch[2]);
-  const day=Number(dMatch[3]);
-  if(!isValidYMD(y,m,day)) return null;
-  const tMatch=tStr.match(/^(\d{2}):(\d{2})$/);
-  const hh=tMatch ? Number(tMatch[1]) : 23;
-  const mm=tMatch ? Number(tMatch[2]) : 59;
-  const dt=new Date(y,m-1,day,hh,mm,0,0);
-  return Number.isNaN(dt.getTime()) ? null : dt;
-}
-
-function remainingText(item){
- const target=deadlineDate(item);
- if(!target)return {text:"日付未設定",className:"expired"};
- const diff=target.getTime()-Date.now();
- if(!Number.isFinite(diff))return {text:"日付未設定",className:"expired"};
- if(diff<0)return {text:"締切済",className:"expired"};
- const days=Math.floor(diff/86400000);
- if(!Number.isFinite(days))return {text:"日付未設定",className:"expired"};
- if(days===0)return {text:"本日締切",className:"urgent"};
- if(days<=3)return {text:`あと ${days} 日`,className:"urgent"};
- return {text:`あと ${days} 日`,className:""};
-}
-
-function formatDate(item){
- const norm=normalizeItem(item);
- const dMatch=norm && norm.date ? norm.date.match(/^(\d{4})-(\d{2})-(\d{2})$/) : null;
- const tStr=norm && norm.time ? norm.time : "";
- if(!dMatch) return tStr ? `日付未設定 ${tStr}` : "日付未設定";
- const y=Number(dMatch[1]);
- const m=Number(dMatch[2]);
- const day=Number(dMatch[3]);
- if(!isValidYMD(y,m,day)) return tStr ? `日付未設定 ${tStr}` : "日付未設定";
- const d=new Date(y,m-1,day,0,0,0,0);
- if(Number.isNaN(d.getTime())) return tStr ? `日付未設定 ${tStr}` : "日付未設定";
- const weekdays=["日","月","火","水","木","金","土"];
- const weekday=weekdays[d.getDay()] ?? "";
- return `${m}/${day}（${weekday}）${tStr ? ` ${tStr}` : ""}`;
-}
-
-function render(){
- const list=$("list");
- const mode=$("sortOrder").value;
- const normalizedList=normalizeList(deadlines);
- const sorted=[...normalizedList].sort((a,b)=>{
-   if(mode==="priceAsc") return (a.price===null||a.price===""||a.price===undefined?Infinity:Number(a.price))-(b.price===null||b.price===""||b.price===undefined?Infinity:Number(b.price));
-   if(mode==="priceDesc") {
-     const ap=(a.price===null||a.price===""||a.price===undefined)?-Infinity:Number(a.price);
-     const bp=(b.price===null||b.price===""||b.price===undefined)?-Infinity:Number(b.price);
-     return bp-ap;
-   }
-   const da=deadlineDate(a);
-   const db=deadlineDate(b);
-   if(!da && !db) return 0;
-   if(!da) return 1;
-   if(!db) return -1;
-   return da.getTime()-db.getTime();
- });
- $("count").textContent=`${normalizedList.length}件`;
- if(!sorted.length){list.innerHTML='<div class="empty">締切はまだ登録されていません。<br>上のフォームから登録してください。</div>';return;}
- list.innerHTML=sorted.map(item=>{
-   const r=remainingText(item);
-   const safeDaysText=String(r.text).includes("NaN") ? "日付未設定" : r.text;
-   const safeDateText=String(formatDate(item)).includes("NaN") ? "日付未設定" : formatDate(item);
-   return `<article class="deadline-card">
-     <div class="remaining ${r.className}"><div class="caption">締切まで</div><div class="big">${escapeHTML(safeDaysText)}</div></div>
-     <div class="date">${escapeHTML(safeDateText)}</div>
-     <div class="info-line"><div class="shop">${escapeHTML(item.shop)}</div>${item.plan?`<span class="plan">${escapeHTML(item.plan)}</span>`:""}</div>
-     ${item.menu?`<div class="menu"><small>印刷注文メニュー</small><strong>${escapeHTML(item.menu)}</strong></div>`:""}
-     ${item.price!==null&&item.price!==""&&item.price!==undefined&&!Number.isNaN(Number(item.price))?`<div class="menu"><small>印刷費</small><strong>${Number(item.price).toLocaleString("ja-JP")} 円</strong></div>`:""}
-     ${item.memo?`<div class="memo">${escapeHTML(item.memo)}</div>`:""}
-     <div class="actions">
-       <button class="outline" onclick="copyItem('${escapeHTML(item.id)}')">コピー</button>
-       <button class="secondary" onclick="editItem('${escapeHTML(item.id)}')">編集</button>
-       <button class="danger" onclick="deleteItem('${escapeHTML(item.id)}')">削除</button>
-     </div>
-   </article>`;
- }).join("");
-}
-
-function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
-
-function fillForm(item,{clearSchedule=false}={}){
- const norm=normalizeItem(item) || {};
- $("shop").value=norm.shop||"";
- $("menu").value=norm.menu||"";
- $("plan").value=norm.plan||"";
- $("price").value=norm.price??"";
- $("date").value=clearSchedule ? "" : (norm.date||"");
- $("time").value=clearSchedule ? "" : (norm.time||"");
- $("memo").value=norm.memo||"";
-}
-
-if(form){
- form.addEventListener("submit",e=>{
-   e.preventDefault();
-   const id=$("editId").value;
-   const item=normalizeItem({
-     id:id||String(Date.now()),
-     shop:$("shop").value.trim(),
-     menu:$("menu").value.trim(),
-     plan:$("plan").value.trim(),
-     price:$("price").value,
-     date:$("date").value,
-     time:$("time").value,
-     memo:$("memo").value.trim()
-   });
-   if(id){
-     deadlines=deadlines.map(x=>String(x.id)===String(id)?item:x);
-   }else{
-     deadlines.push(item);
-   }
-   deadlines=normalizeList(deadlines);
-   saveLocal();
-   render();
-   resetForm();
-   syncToCloud();
- });
-}
-
-function editItem(id){
- const item=deadlines.find(x=>String(x.id)===String(id));if(!item)return;
- $("editId").value=item.id;
- fillForm(item,{clearSchedule:false});
- $("formTitle").textContent="締切を編集";
- $("submitBtn").textContent="変更を保存";
- $("cancelBtn").textContent="編集をキャンセル";
- $("cancelBtn").hidden=false;
- window.scrollTo({top:0,behavior:"smooth"});
-}
-
-function copyItem(id){
- const item=deadlines.find(x=>String(x.id)===String(id));if(!item)return;
- $("editId").value="";
- fillForm(item,{clearSchedule:true});
- $("formTitle").textContent="締切を登録（コピーから作成）";
- $("submitBtn").textContent="コピーして登録する";
- $("cancelBtn").textContent="コピーをキャンセル";
- $("cancelBtn").hidden=false;
- window.scrollTo({top:0,behavior:"smooth"});
-}
-
-function deleteItem(id){
- if(!confirm("この締切を削除しますか？"))return;
- deadlines=deadlines.filter(x=>String(x.id)!==String(id));
- saveLocal();
- render();
- if($("editId").value===String(id))resetForm();
- syncToCloud();
-}
-
-function resetForm(){
- if(form)form.reset();
- $("editId").value="";
- $("formTitle").textContent="締切を登録";
- $("submitBtn").textContent="登録する";
- $("cancelBtn").hidden=true;
-}
-
-if($("cancelBtn"))$("cancelBtn").addEventListener("click",resetForm);
-if($("sortOrder"))$("sortOrder").addEventListener("change",render);
-if($("refreshBtn"))$("refreshBtn").addEventListener("click",()=>loadFromCloud(true));
-render();
-loadFromCloud(false);
-</script>
-</body>
-</html>
+    const hh=jpMatch[4] !== undefined ? Number(jpMatch[4])
