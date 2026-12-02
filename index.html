@@ -13,8 +13,7 @@
   --redbg:#fee2e2;--border:#bfdbfe;--white:#fff;
 }
 *{box-sizing:border-box}
-body{margin:0;padding:20px 14px 40px;background:#f3f7fc;color:var(--text);
- font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+body{margin:0;padding:20px 14px 40px;background:#f3f7fc;color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
 main{max-width:760px;margin:0 auto}
 header{background:linear-gradient(135deg,#1d4ed8,#2563eb);color:white;padding:22px 20px;border-radius:18px;margin-bottom:18px;box-shadow:0 5px 18px #1d4ed826}
 .header-inner{display:flex;align-items:center;gap:16px}
@@ -40,9 +39,8 @@ button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer
 .cal-nav button{padding:7px 11px;font-size:13px}
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:5px;text-align:center}
 .cal-dow{font-size:12px;font-weight:700;color:var(--muted);padding:4px 0}
-.cal-dow.sun{color:#dc2626}
-.cal-dow.sat{color:#2563eb}
-.cal-day{min-height:54px;border:1px solid #e2e8f0;border-radius:10px;padding:4px 3px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;font-size:13px;color:var(--text);transition:border-color .15s,background .15s}
+.cal-dow.sun{color:#dc2626}.cal-dow.sat{color:#2563eb}
+.cal-day{min-height:54px;border:1px solid #e2e8f0;border-radius:10px;padding:4px 3px;background:#fff;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;font-size:13px;color:var(--text)}
 .cal-day.empty-cell{border-color:transparent;background:transparent;cursor:default}
 .cal-day.has-deadline{background:var(--pale);border-color:#93c5fd;cursor:pointer;font-weight:700}
 .cal-day.has-deadline.urgent{background:var(--redbg);border-color:#fca5a5;color:#991b1b}
@@ -157,4 +155,267 @@ button{font:inherit;border:0;border-radius:10px;padding:11px 15px;cursor:pointer
 <div id="list"></div>
 </main>
 <script>
-const GAS_WEB_APP_URL="
+const GAS_WEB_APP_URL="https://script.google.com/macros/s/AKfycbwOylgXccMLomplEDwVVz4twX9h2wbAbcN-NnvYaUJjzFFdD0qKNxLtgNo34WQ6RJs1/exec";
+const STORAGE_KEY="doujinDeadlineManager_v1";
+const nowInit=new Date();
+let calYear=nowInit.getFullYear(),calMonth=nowInit.getMonth(),selectedDateStr="",isFetchingCloud=false;
+const $=id=>document.getElementById(id);
+function setStatus(msg){const el=$("syncStatus");if(el)el.textContent=msg;}
+window.addEventListener("error",ev=>{if(ev&&ev.message)setStatus(`画面エラー: ${ev.message}`);});
+window.addEventListener("unhandledrejection",ev=>{const r=ev&&ev.reason?(ev.reason.message||String(ev.reason)):"不明なエラー";setStatus(`通信エラー: ${r}`);});
+function pad2(n){return String(n).padStart(2,"0");}
+function isSheetsTimeOnlyYear(y){return y===1899||y===1900;}
+function isValidYMD(y,m,d){
+  if(!Number.isInteger(y)||!Number.isInteger(m)||!Number.isInteger(d))return false;
+  if(y<1901||y>2999||m<1||m>12||d<1||d>31)return false;
+  const c=new Date(y,m-1,d);
+  return c.getFullYear()===y&&c.getMonth()===m-1&&c.getDate()===d;
+}
+function formatLocalYMD(d){
+  if(!(d instanceof Date)||Number.isNaN(d.getTime()))return "";
+  const y=d.getFullYear(),m=d.getMonth()+1,day=d.getDate();
+  return isValidYMD(y,m,day)?`${y}-${pad2(m)}-${pad2(day)}`:"";
+}
+function formatLocalHM(d){return(!(d instanceof Date)||Number.isNaN(d.getTime()))?"":`${pad2(d.getHours())}:${pad2(d.getMinutes())}`;}
+function parseFlexibleDate(val){
+  if(val===null||val===undefined||val==="")return null;
+  if(val instanceof Date)return Number.isNaN(val.getTime())?null:val;
+  const s=String(val).trim();
+  if(!s)return null;
+  const ym=s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?)?/);
+  if(ym){
+    const y=Number(ym[1]),m=Number(ym[2]),day=Number(ym[3]);
+    if(isSheetsTimeOnlyYear(y)||!isValidYMD(y,m,day))return null;
+    const d=new Date(y,m-1,day,ym[4]!==undefined?Number(ym[4]):0,ym[5]!==undefined?Number(ym[5]):0,ym[6]!==undefined?Number(ym[6]):0,0);
+    return Number.isNaN(d.getTime())?null:d;
+  }
+  const jp=s.match(/(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日(?:\s*(\d{1,2})\s*[:時]\s*(\d{1,2}))?/);
+  if(jp){
+    const y=Number(jp[1]),m=Number(jp[2]),day=Number(jp[3]);
+    if(isSheetsTimeOnlyYear(y)||!isValidYMD(y,m,day))return null;
+    const d=new Date(y,m-1,day,jp[4]!==undefined?Number(jp[4]):0,jp[5]!==undefined?Number(jp[5]):0,0,0);
+    return Number.isNaN(d.getTime())?null:d;
+  }
+  if(/^\d{1,2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(s))return null;
+  const d=new Date(s);
+  return(Number.isNaN(d.getTime())||isSheetsTimeOnlyYear(d.getFullYear()))?null:d;
+}
+function normalizeDateStr(rawDate,rawTime){
+  for(const cand of[rawDate,rawTime]){
+    if(cand===null||cand===undefined||String(cand).trim()==="")continue;
+    const d=parseFlexibleDate(cand);
+    if(d){const ymd=formatLocalYMD(d);if(ymd)return ymd;}
+  }
+  return "";
+}
+function normalizeTimeStr(rawTime,rawDate){
+  if(rawTime!==null&&rawTime!==undefined&&String(rawTime).trim()!==""){
+    const s=String(rawTime).trim();
+    const hm=s.match(/^(\d{1,2}):(\d{2})(?::\d{2}(?:\.\d+)?)?$/);
+    if(hm){const h=Number(hm[1]),min=Number(hm[2]);if(h>=0&&h<=23&&min>=0&&min<=59)return `${pad2(h)}:${pad2(min)}`;}
+    const d=new Date(s);
+    if(!Number.isNaN(d.getTime()))return formatLocalHM(d);
+  }
+  if(rawDate!==null&&rawDate!==undefined&&String(rawDate).trim()!==""){
+    const tp=String(rawDate).trim().match(/(?:T|\s)(\d{1,2}):(\d{2})/);
+    if(tp){const h=Number(tp[1]),min=Number(tp[2]);if(h>=0&&h<=23&&min>=0&&min<=59)return `${pad2(h)}:${pad2(min)}`;}
+  }
+  return "23:59";
+}
+function pickFirst(obj,keys){
+  if(!obj||typeof obj!=="object")return undefined;
+  for(const k of keys){if(obj[k]!==undefined&&obj[k]!==null&&String(obj[k]).trim()!=="")return obj[k];}
+  return undefined;
+}
+function normalizeItem(raw){
+  if(!raw||typeof raw!=="object")return null;
+  const rawDate=pickFirst(raw,["date","deadlineDate","dueDate","deadline","datetime","dateStr"]);
+  const rawTime=pickFirst(raw,["time","deadlineTime","dueTime","timeStr"]);
+  return{
+    id:String(raw.id??Date.now()+Math.random()),
+    shop:String(pickFirst(raw,["shop","printer","circle","name"])??"").trim(),
+    menu:String(pickFirst(raw,["menu","orderMenu","item","title"])??"").trim(),
+    plan:String(pickFirst(raw,["plan","course","割引"])??"").trim(),
+    price:pickFirst(raw,["price","cost","fee","amount"])??"",
+    date:normalizeDateStr(rawDate,rawTime),
+    time:normalizeTimeStr(rawTime,rawDate),
+    memo:String(pickFirst(raw,["memo","note","notes","comment"])??"").trim(),
+    _rawDate:rawDate??""
+  };
+}
+function normalizeList(arr){return Array.isArray(arr)?arr.map(normalizeItem).filter(Boolean):[];}
+let deadlines=[];
+try{deadlines=normalizeList(JSON.parse(localStorage.getItem(STORAGE_KEY)||"[]"));}catch(e){deadlines=[];}
+const form=document.getElementById("deadlineForm");
+function saveLocal(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(normalizeList(deadlines)));}catch(e){}}
+function extractDeadlinesArray(data){
+  if(Array.isArray(data))return data;
+  if(data&&Array.isArray(data.deadlines))return data.deadlines;
+  if(data&&data.data&&Array.isArray(data.data.deadlines))return data.data.deadlines;
+  if(data&&Array.isArray(data.items))return data.items;
+  return null;
+}
+function fetchWithTimeout(url,options={},timeoutMs=12000){
+  return Promise.race([fetch(url,options),new Promise((_,rej)=>setTimeout(()=>rej(new Error("通信がタイムアウトしました（12秒）")),timeoutMs))]);
+}
+async function syncToCloud(){
+  deadlines=normalizeList(deadlines);saveLocal();setStatus("クラウドへ反映中...");
+  try{
+    const res=await fetchWithTimeout(GAS_WEB_APP_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify({deadlines})},12000);
+    if(!res.ok)throw new Error(`HTTP ${res.status}`);
+    const text=await res.text();let data;try{data=JSON.parse(text);}catch{data={ok:true};}
+    if(data&&data.ok===false)throw new Error(data.error||"保存失敗");
+    setStatus(`全端末と同期済み（${new Date().toLocaleTimeString("ja-JP")}）`);
+  }catch(err){
+    setStatus(`同期エラー: ${err&&err.message?err.message:String(err)}（ローカル保存済み）`);
+  }
+}
+async function loadFromCloud(manual=false){
+  if(isFetchingCloud)return;
+  isFetchingCloud=true;
+  const btn=$("refreshBtn");
+  if(btn){btn.disabled=true;btn.textContent="取得中...";}
+  setStatus(manual?"最新データを取得中...":"クラウドを確認中...");
+  try{
+    const res=await fetchWithTimeout(`${GAS_WEB_APP_URL}?t=${Date.now()}`,{method:"GET"},12000);
+    if(!res.ok)throw new Error(`HTTP ${res.status}`);
+    const text=await res.text();let data;
+    try{data=JSON.parse(text);}catch{throw new Error("GASからJSON以外が返されました（デプロイ設定のアクセス権を「全員」にしてください）");}
+    if(data&&data.ok===false)throw new Error(data.error||"取得失敗");
+    const list=extractDeadlinesArray(data);
+    if(Array.isArray(list)){
+      deadlines=normalizeList(list);saveLocal();render();
+      const inv=deadlines.filter(x=>!x.date).length;
+      if(inv>0){const s=deadlines.find(x=>!x.date);setStatus(`最新データを取得済み（${new Date().toLocaleTimeString("ja-JP")}）※日付未解釈 ${inv}件（元値: ${String(s?._rawDate??"")}）`);}
+      else{setStatus(`最新データを取得済み（${new Date().toLocaleTimeString("ja-JP")} / ${deadlines.length}件）`);}
+    }else{throw new Error("データ形式が不正です");}
+  }catch(err){
+    setStatus(`取得エラー: ${err&&err.message?err.message:String(err)}（ローカル表示中）`);
+  }finally{
+    isFetchingCloud=false;
+    if(btn){btn.disabled=false;btn.textContent="最新を取得";}
+  }
+}
+function deadlineDate(item){
+  const norm=normalizeItem(item),dStr=norm?.date||"",tStr=norm?.time||"23:59";
+  const dm=dStr.match(/^(\d{4})-(\d{2})-(\d{2})$/);if(!dm)return null;
+  const y=Number(dm[1]),m=Number(dm[2]),day=Number(dm[3]);if(!isValidYMD(y,m,day))return null;
+  const tm=tStr.match(/^(\d{2}):(\d{2})$/);
+  const dt=new Date(y,m-1,day,tm?Number(tm[1]):23,tm?Number(tm[2]):59,0,0);
+  return Number.isNaN(dt.getTime())?null:dt;
+}
+function remainingText(item){
+  const t=deadlineDate(item);if(!t)return{text:"日付未設定",className:"expired"};
+  const diff=t.getTime()-Date.now();if(!Number.isFinite(diff))return{text:"日付未設定",className:"expired"};
+  if(diff<0)return{text:"締切済",className:"expired"};
+  const days=Math.floor(diff/86400000);if(!Number.isFinite(days))return{text:"日付未設定",className:"expired"};
+  if(days===0)return{text:"本日締切",className:"urgent"};
+  if(days<=3)return{text:`あと ${days} 日`,className:"urgent"};
+  return{text:`あと ${days} 日`,className:""};
+}
+function formatDate(item){
+  const norm=normalizeItem(item),dm=norm?.date?.match(/^(\d{4})-(\d{2})-(\d{2})$/),tStr=norm?.time||"";
+  if(!dm)return tStr?`日付未設定 ${tStr}`:"日付未設定";
+  const y=Number(dm[1]),m=Number(dm[2]),day=Number(dm[3]);if(!isValidYMD(y,m,day))return tStr?`日付未設定 ${tStr}`:"日付未設定";
+  const d=new Date(y,m-1,day,0,0,0,0);if(Number.isNaN(d.getTime()))return tStr?`日付未設定 ${tStr}`:"日付未設定";
+  return `${m}/${day}（${["日","月","火","水","木","金","土"][d.getDay()]??""}）${tStr?` ${tStr}`:""}`;
+}
+function renderCalendar(normalizedList){
+  const calTitle=$("calTitle"),grid=$("calendarGrid"),clearBtn=$("clearDateFilterBtn");
+  if(!calTitle||!grid)return;
+  calTitle.textContent=`${calYear}年${calMonth+1}月`;
+  const byDate=new Map();
+  normalizedList.forEach(item=>{if(!item.date)return;if(!byDate.has(item.date))byDate.set(item.date,[]);byDate.get(item.date).push(item);});
+  const dows=[{label:"日",cls:"sun"},{label:"月",cls:""},{label:"火",cls:""},{label:"水",cls:""},{label:"木",cls:""},{label:"金",cls:""},{label:"土",cls:"sat"}];
+  const firstDay=new Date(calYear,calMonth,1).getDay(),lastDate=new Date(calYear,calMonth+1,0).getDate(),todayStr=formatLocalYMD(new Date());
+  const cells=dows.map(d=>`<div class="cal-dow ${d.cls}">${d.label}</div>`);
+  for(let i=0;i<firstDay;i++)cells.push(`<div class="cal-day empty-cell" aria-hidden="true"></div>`);
+  for(let day=1;day<=lastDate;day++){
+    const ymd=`${calYear}-${pad2(calMonth+1)}-${pad2(day)}`,dayItems=byDate.get(ymd)||[],has=dayItems.length>0;
+    let st="";if(has){const ss=dayItems.map(x=>remainingText(x).className);if(ss.includes("urgent"))st="urgent";else if(ss.every(s=>s==="expired"))st="expired";}
+    cells.push(`<button type="button" class="cal-day ${has?"has-deadline":""} ${st} ${ymd===todayStr?"today":""} ${ymd===selectedDateStr?"selected":""}" onclick="toggleSelectDate('${ymd}')"><span>${day}</span>${has?`<span class="cal-badge">${dayItems.length}件</span>`:""}</button>`);
+  }
+  grid.innerHTML=cells.join("");
+  if(clearBtn)clearBtn.hidden=!selectedDateStr;
+}
+function toggleSelectDate(ymd){if(!ymd)return;selectedDateStr=(selectedDateStr===ymd)?"":ymd;render();}
+function render(){
+  const list=$("list"),heading=$("listHeading"),mode=$("sortOrder").value,normalizedList=normalizeList(deadlines);
+  renderCalendar(normalizedList);
+  const filtered=selectedDateStr?normalizedList.filter(x=>x.date===selectedDateStr):normalizedList;
+  if(heading){
+    if(selectedDateStr){const p=selectedDateStr.split("-");heading.textContent=`${Number(p[1])}/${Number(p[2])}の締切`;}
+    else heading.textContent="登録済みの締切";
+  }
+  const sorted=[...filtered].sort((a,b)=>{
+    if(mode==="priceAsc")return(a.price===""||a.price==null?Infinity:Number(a.price))-(b.price===""||b.price==null?Infinity:Number(b.price));
+    if(mode==="priceDesc")return(b.price===""||b.price==null?-Infinity:Number(b.price))-(a.price===""||a.price==null?-Infinity:Number(a.price));
+    const da=deadlineDate(a),db=deadlineDate(b);if(!da&&!db)return 0;if(!da)return 1;if(!db)return -1;return da.getTime()-db.getTime();
+  });
+  $("count").textContent=selectedDateStr?`${sorted.length}件（全体${normalizedList.length}件）`:`${normalizedList.length}件`;
+  if(!sorted.length){
+    list.innerHTML=selectedDateStr?'<div class="empty">選択した日に登録されている締切はありません。</div>':'<div class="empty">締切はまだ登録されていません。<br>上のフォームから登録してください。</div>';
+    return;
+  }
+  list.innerHTML=sorted.map(item=>{
+    const r=remainingText(item),sd=String(r.text).includes("NaN")?"日付未設定":r.text,sf=String(formatDate(item)).includes("NaN")?"日付未設定":formatDate(item);
+    return `<article class="deadline-card">
+      <div class="remaining ${r.className}"><div class="caption">締切まで</div><div class="big">${escapeHTML(sd)}</div></div>
+      <div class="date">${escapeHTML(sf)}</div>
+      <div class="info-line"><div class="shop">${escapeHTML(item.shop)}</div>${item.plan?`<span class="plan">${escapeHTML(item.plan)}</span>`:""}</div>
+      ${item.menu?`<div class="menu"><small>印刷注文メニュー</small><strong>${escapeHTML(item.menu)}</strong></div>`:""}
+      ${item.price!==null&&item.price!==""&&item.price!==undefined&&!Number.isNaN(Number(item.price))?`<div class="menu"><small>印刷費</small><strong>${Number(item.price).toLocaleString("ja-JP")} 円</strong></div>`:""}
+      ${item.memo?`<div class="memo">${escapeHTML(item.memo)}</div>`:""}
+      <div class="actions">
+        <button class="outline" onclick="copyItem('${escapeHTML(item.id)}')">コピー</button>
+        <button class="secondary" onclick="editItem('${escapeHTML(item.id)}')">編集</button>
+        <button class="danger" onclick="deleteItem('${escapeHTML(item.id)}')">削除</button>
+      </div>
+    </article>`;
+  }).join("");
+}
+function escapeHTML(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));}
+function fillForm(item,{clearSchedule=false}={}){
+  const n=normalizeItem(item)||{};
+  $("shop").value=n.shop||"";$("menu").value=n.menu||"";$("plan").value=n.plan||"";$("price").value=n.price??"";
+  $("date").value=clearSchedule?"":(n.date||"");$("time").value=clearSchedule?"":(n.time||"");$("memo").value=n.memo||"";
+}
+if(form){
+  form.addEventListener("submit",e=>{
+    e.preventDefault();
+    const id=$("editId").value;
+    const item=normalizeItem({id:id||String(Date.now()),shop:$("shop").value.trim(),menu:$("menu").value.trim(),plan:$("plan").value.trim(),price:$("price").value,date:$("date").value,time:$("time").value,memo:$("memo").value.trim()});
+    if(id)deadlines=deadlines.map(x=>String(x.id)===String(id)?item:x);else deadlines.push(item);
+    deadlines=normalizeList(deadlines);saveLocal();render();resetForm();syncToCloud();
+  });
+}
+function editItem(id){
+  const item=deadlines.find(x=>String(x.id)===String(id));if(!item)return;
+  $("editId").value=item.id;fillForm(item,{clearSchedule:false});
+  $("formTitle").textContent="締切を編集";$("submitBtn").textContent="変更を保存";$("cancelBtn").textContent="編集をキャンセル";$("cancelBtn").hidden=false;
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+function copyItem(id){
+  const item=deadlines.find(x=>String(x.id)===String(id));if(!item)return;
+  $("editId").value="";fillForm(item,{clearSchedule:true});
+  $("formTitle").textContent="締切を登録（コピーから作成）";$("submitBtn").textContent="コピーして登録する";$("cancelBtn").textContent="コピーをキャンセル";$("cancelBtn").hidden=false;
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+function deleteItem(id){
+  if(!confirm("この締切を削除しますか？"))return;
+  deadlines=deadlines.filter(x=>String(x.id)!==String(id));saveLocal();render();
+  if($("editId").value===String(id))resetForm();syncToCloud();
+}
+function resetForm(){if(form)form.reset();$("editId").value="";$("formTitle").textContent="締切を登録";$("submitBtn").textContent="登録する";$("cancelBtn").hidden=true;}
+if($("prevMonthBtn"))$("prevMonthBtn").addEventListener("click",()=>{calMonth-=1;if(calMonth<0){calMonth=11;calYear-=1;}render();});
+if($("nextMonthBtn"))$("nextMonthBtn").addEventListener("click",()=>{calMonth+=1;if(calMonth>11){calMonth=0;calYear+=1;}render();});
+if($("todayMonthBtn"))$("todayMonthBtn").addEventListener("click",()=>{const t=new Date();calYear=t.getFullYear();calMonth=t.getMonth();render();});
+if($("clearDateFilterBtn"))$("clearDateFilterBtn").addEventListener("click",()=>{selectedDateStr="";render();});
+if($("cancelBtn"))$("cancelBtn").addEventListener("click",resetForm);
+if($("sortOrder"))$("sortOrder").addEventListener("change",render);
+if($("refreshBtn"))$("refreshBtn").addEventListener("click",()=>loadFromCloud(true));
+render();
+loadFromCloud(false);
+</script>
+</body>
+</html>
